@@ -1,0 +1,44 @@
+import pandas as pd
+import numpy as np
+from scipy import stats
+
+# 1. Load the dataset
+df = pd.read_csv('scheme_performance.csv')
+
+# 2. Validate and convert return columns to numeric types
+# Replace 'return_1y', 'return_3y', 'return_5y' with your actual column names
+return_cols = ['return_1y', 'return_3y', 'return_5y']
+
+for col in return_cols:
+    if col in df.columns:
+        # Strip '%' signs or whitespace, then coerce errors to NaN
+        df[col] = df[col].astype(str).str.replace('%', '', regex=False).str.strip()
+        df[col] = pd.to_numeric(df[col], errors='coerce')
+        # Fill missing returns with 0 or a placeholder if preferred
+        df[col] = df[col].fillna(0)
+
+# 3. Check expense_ratio range (0.1% to 2.5%)
+if 'expense_ratio' in df.columns:
+    # Clean up percentage string signs if they exist
+    df['expense_ratio'] = df['expense_ratio'].astype(str).str.replace('%', '', regex=False).str.strip()
+    df['expense_ratio'] = pd.to_numeric(df['expense_ratio'], errors='coerce')
+    
+    # Handle decimal representations (e.g., 0.015 vs 1.5%)
+    # If the max value is <= 0.025, convert to percentage scale (0.1 - 2.5)
+    if df['expense_ratio'].max() <= 0.025:
+        df['expense_ratio'] = df['expense_ratio'] * 100
+        
+    # Create a boolean flag for invalid expense ratios out of range
+    df['invalid_expense_ratio'] = ~df['expense_ratio'].between(0.1, 2.5)
+
+# 4. Flag performance anomalies (Outliers using Z-score > 3)
+# Anomalies are marked if returns fall outside 3 standard deviations from the mean
+df['is_anomaly'] = False
+for col in return_cols:
+    if col in df.columns and df[col].std() > 0:
+        z_scores = np.abs(stats.zscore(df[col]))
+        df['is_anomaly'] = df['is_anomaly'] | (z_scores > 3)
+
+# 5. Save the flagged and cleaned dataset
+df.to_csv('scheme_performance_cleaned.csv', index=False)
+print("Data cleaning complete. Output saved to 'scheme_performance_cleaned.csv'.")
